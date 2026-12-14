@@ -9,6 +9,6 @@
     { "id": "send_again",     "title": "再发一条（同会话续聊）", "desc": "同会话再发一条，看 completion 请求体是否带当前 sid、历史 token 是否增长", "default": true },
     { "id": "new_chat",       "title": "新建对话（v2 算法实测）", "desc": "用 v2 候选规则新建对话并校验真的落到无 sid 的新对话页；失败记录每一步落地 sid", "default": true },
     { "id": "sidebar_dom",    "title": "侧栏 / 会话列表 DOM",    "desc": "尝试打开侧栏，对比「开启新对话」可见性，记录会话行结构", "default": true },
-    { "id": "resume_session", "title": "切回旧会话并续聊",       "desc": "从侧栏点回第一条会话，校验 sid 变化；发消息看 chat_session_id 是否就是该 sid", "default": false }
+    { "id": "resume_session", "title": "切回旧会话并续聊",       "desc": "从侧栏点回第一条会话，校验 sid 变化；发消息看 chat_session_id 是否就是该 sid", "default": true }
   ]
 }
