@@ -47,12 +47,19 @@ ProbeKit.register({
       return o;
     }
 
+    var tok = K.authToken();
+    out.localStorageKeys = K.lsSummary();
+    out.authTokenFound = !!tok;
+    var AH = tok ? { 'Authorization': 'Bearer ' + tok } : {};
+
     var q = '/api/v0/chat/history_messages?chat_session_id=' + encodeURIComponent(sid);
     var tries = [
       { name: 'GET query', url: q },
       { name: 'POST json', url: '/api/v0/chat/history_messages', opts: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_session_id: sid }) } },
       { name: 'POST json count', url: '/api/v0/chat/history_messages', opts: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_session_id: sid, count: 50 }) } },
-      { name: 'GET query count/offset', url: q + '&count=50&offset=0' }
+      { name: 'GET query count/offset', url: q + '&count=50&offset=0' },
+      { name: 'GET query + auth', url: q, opts: { headers: AH } },
+      { name: 'POST json + auth', url: '/api/v0/chat/history_messages', opts: { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, AH), body: JSON.stringify({ chat_session_id: sid }) } }
     ];
     for (var i = 0; i < tries.length; i++) {
       var t = tries[i];

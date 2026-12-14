@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
                 o.put("hasResult", lastResultJson != null && !lastResultJson.isEmpty());
                 o.put("device", Build.MANUFACTURER + " " + Build.MODEL);
                 o.put("android", Build.VERSION.RELEASE);
-                o.put("appVersion", "1.1.0");
+                o.put("appVersion", "1.2.0");
                 return o.toString();
             } catch (Throwable t) {
                 return "{}";

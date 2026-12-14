@@ -33,3 +33,38 @@
 - 新增 `session_list`：`/api/v0/chat_session/fetch_page` 结构 + 最近会话标题（定位「新对话」同名旧会话）。
 - `send_again` 记录 `/api/v0/chat/completion` 请求体关键字段（`chat_session_id` / `parent_message_id` / 思考·搜索开关）。
 - 新增 `sidebar_dom` / `resume_session`：侧栏（汉堡）控件、会话行 DOM 结构、从侧栏切回旧会话并续聊的验证。
+
+## 2026-12-15 · v1.1.0 探测结果（ts 1797271xxx）
+
+设备环境：Android WebView，桌面 UA，视口 328×673 CSS px（dpr 3.85），移动布局。
+
+### 关键结论
+
+1. **新建对话 v2 算法实测通过**：从会话页 `/a/chat/s/<sid>` 出发，点击「开启新对话」候选后成功落到
+   `/`（无 sid），`ok:true, landedNew:true`。但点击顺序有讲究：
+   - 候选是**嵌套**的：`DIV._7b40dad` > `DIV.dc1f7bee._4bcc731` > `DIV._5a8ac7a.a084f19e` > `SPAN`
+   - 点外层两个 div **不生效**（React onClick 挂在内层按钮 `_5a8ac7a` 上，事件不会向下冒泡），
+     第 3 个（`_5a8ac7a`）才成功 —— 所以打分要**最内层优先**，否则要白等 2 次 ×1.5s。
+   - 侧栏会话行是 `A._546d736`（href `/a/chat/s/<sid>`，收起时 rect 0），所以旧逻辑靠 `<a>` 排除在会话页可用，
+     但标题恰为「新对话」的会话仍会被旧打分命中 → v2 只认「开启新对话 / 新建对话 / 新建会话 / New chat」。
+2. **侧栏**：收起时侧栏根 `div.dc04ec1d.a02af2e6` 宽 0、x=-261；点顶部左上可见按钮（`ds-button`，rect ≈ 10,12,44,44）
+   即可展开，展开后侧栏根 `div.b8812f16.a2f3d50e._70b689f`（宽 261），会话行 `A._546d736`（rect ≈ 12,170,236,40），
+   「开启新对话」变为可见（rect ≈ 12,70,236,40）。
+3. **`/api/v0/chat/history_messages` 与 `chat_session/fetch_page` 用裸 `fetch()` 请求全部返回
+   `{"code":40003,"msg":"INVALID_TOKEN"}`** —— 站点接口需要页面自己的鉴权头（Authorization），
+   裸 fetch 只带 cookie 不够。→ v1.2.0 改为从页面 localStorage 取 token 后带 `Authorization: Bearer` 再请求。
+4. **completion 请求体字段**（页面自己发出的）：
+   `chat_session_id / parent_message_id / model_type / prompt / ref_file_ids / thinking_enabled / search_enabled / action / preempt / shumei_device_id`
+   - 第一条消息（新会话）就已带 `chat_session_id=<uuid>`、`parent_message_id=""`；
+   - 第二条 `parent_message_id=2`，同一会话内续聊 ✓；
+   - 请求体带 **`shumei_device_id`**（数美设备指纹，页面 JS 自己塞的）；
+   - SSE 响应文本里 `hasUsage: true`（匹配到 `accumulated_token_usage` 或 `"usage"`）。
+5. **侧栏切回旧会话并续聊成功**：点击 `A._546d736`（SPA 内跳转）→ URL 变为该 sid → 再发消息，
+   completion 的 `chat_session_id` 仍是该 sid、`parent_message_id=4` → 会话续聊无缝 ✓。
+6. 页面自身还会调用 `/api/v0/chat_session/create`、`/api/v0/chat/create_pow_challenge`（PoW 挑战）。
+
+### v1.2.0 改动
+
+- `history_raw` / `session_list`：先读页面 localStorage 的 token（不打印 token 值），带 `Authorization: Bearer <token>` 重试；
+  输出 `localStorageKeys`（仅 key 名 + 值长度）便于确认 token 存哪里。
+- `toggleSidebar` 选按钮时要求 `rect.x >= 0`（之前会选到抽屉里 x=-198 的离屏按钮）。

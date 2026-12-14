@@ -1,6 +1,6 @@
 {
   "app": "ds-probe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "tasks": [
     { "id": "env",            "title": "环境探测",               "desc": "视口 / URL / sessionId / 输入框 / 新建按钮候选(v2) / 被排除项 / 侧栏与顶部控件", "default": true },
     { "id": "send_one",       "title": "发送一条短消息",         "desc": "发送「你好，请只回复 ok」，记录 completion 请求体关键字段、回复与 sid", "default": true },

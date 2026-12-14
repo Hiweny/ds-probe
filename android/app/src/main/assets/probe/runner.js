@@ -1,7 +1,7 @@
 /*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.1.0', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.2.0', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -225,6 +225,46 @@
     };
   };
 
+  /* ---------- 页面鉴权 token（仅本地使用，不写入探测结果） / localStorage 摘要 ---------- */
+  K.lsSummary = function () {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length && out.length < 30; i++) {
+        var k = localStorage.key(i);
+        var v = '';
+        try { v = localStorage.getItem(k) || ''; } catch (e) {}
+        out.push({ k: String(k).slice(0, 60), len: v.length, head: v.charAt(0) });
+      }
+    } catch (e) {}
+    return out;
+  };
+  K.authToken = function () {
+    try {
+      var names = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i) || '';
+        if (/token/i.test(k)) names.push(k);
+      }
+      // 优先 userToken
+      names.sort(function (a, b) { return (a.toLowerCase() === 'usertoken' ? -1 : 0) - (b.toLowerCase() === 'usertoken' ? -1 : 0); });
+      for (var n = 0; n < names.length; n++) {
+        var raw = localStorage.getItem(names[n]);
+        if (!raw) continue;
+        var t = raw;
+        for (var d = 0; d < 5 && typeof t === 'string'; d++) {
+          var s = t.trim();
+          if (!s) break;
+          if (s.charAt(0) === '{' || s.charAt(0) === '"') {
+            try { var o = JSON.parse(s); t = (o && typeof o === 'object') ? (o.value !== undefined ? o.value : (o.token !== undefined ? o.token : (o.access_token || ''))) : o; }
+            catch (e) { break; }
+          } else { t = s; break; }
+        }
+        if (typeof t === 'string' && t.length > 16 && !/[{}\"\s]/.test(t)) return t;
+      }
+    } catch (e) {}
+    return '';
+  };
+
   /* ---------- 侧栏 / 顶部控件 DOM 信息 ---------- */
   K.sidebarInfo = function () {
     var out = {
@@ -293,7 +333,7 @@
     var pick = null;
     for (var i = 0; i < ctl.length; i++) {
       var rr = ctl[i].rect || {};
-      if (rr.w > 0 && rr.w <= 60 && rr.h > 0 && rr.h <= 60) { pick = ctl[i]; break; }
+      if (rr.x >= 0 && rr.w > 0 && rr.w <= 60 && rr.h > 0 && rr.h <= 60) { pick = ctl[i]; break; }
     }
     if (!pick) return { alreadyVisible: false, clicked: null, reason: 'NO_TOP_CONTROL', topControls: ctl };
     var els = document.querySelectorAll('button, [role="button"], .ds-button, [class*="ds-button"], a');

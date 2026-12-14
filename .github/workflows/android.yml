@@ -56,7 +56,7 @@ jobs:
       - name: Collect APK
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk ProbeKit.apk
-          cp android/app/build/outputs/apk/release/app-release.apk "ProbeKit-1.1.0.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "ProbeKit-1.2.0.apk"
           ls -la ProbeKit*.apk
 
       - uses: actions/upload-artifact@v4
@@ -71,7 +71,7 @@ jobs:
         with:
           files: |
             ProbeKit.apk
-            ProbeKit-1.1.0.apk
+            ProbeKit-1.2.0.apk
           fail_on_unmatched_files: true
           generate_release_notes: true
 
@@ -81,6 +81,6 @@ jobs:
           # 每次 main 推送也更新一个固定的 prerelease，方便随时拿最新探针
           TAG="probe-latest"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Probe Kit (latest)" --notes "自动构建自 main"
-          gh release upload "$TAG" ProbeKit.apk ProbeKit-1.1.0.apk --clobber
+          gh release upload "$TAG" ProbeKit.apk ProbeKit-1.2.0.apk --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

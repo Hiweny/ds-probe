@@ -35,10 +35,15 @@ ProbeKit.register({
       }
       return o;
     }
+    var tok = K.authToken();
+    out.localStorageKeys = K.lsSummary();
+    out.authTokenFound = !!tok;
+    var AH = tok ? { 'Authorization': 'Bearer ' + tok } : {};
     var tries = [
       { name: 'POST count/tags/type', url: '/api/v0/chat_session/fetch_page', opts: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 30, tags: [], type: null }) } },
       { name: 'POST count/offset', url: '/api/v0/chat_session/fetch_page', opts: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 30, offset: 0, tags: [], type: null }) } },
-      { name: 'GET count', url: '/api/v0/chat_session/fetch_page?count=30' }
+      { name: 'GET count', url: '/api/v0/chat_session/fetch_page?count=30' },
+      { name: 'POST + auth', url: '/api/v0/chat_session/fetch_page', opts: { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, AH), body: JSON.stringify({ count: 30, tags: [], type: null }) } }
     ];
     out.responses = {};
     for (var i = 0; i < tries.length; i++) {

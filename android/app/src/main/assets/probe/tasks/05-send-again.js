@@ -9,7 +9,8 @@ ProbeKit.register({
     var out = { sidBefore: sidBefore, sidAfter: K.sid(), send: r };
 
     try {
-      var h = await K.pageFetch('/api/v0/chat/history_messages?chat_session_id=' + encodeURIComponent(K.sid()));
+      var _tk = K.authToken();
+      var h = await K.pageFetch('/api/v0/chat/history_messages?chat_session_id=' + encodeURIComponent(K.sid()), _tk ? { headers: { 'Authorization': 'Bearer ' + _tk } } : undefined);
       var j = JSON.parse(h.text);
       var msgs = K.deepGet(j, 'chat_messages', 6);
       out.historyStatus = h.status;
