@@ -1,0 +1,12 @@
+{
+  "app": "ds-probe",
+  "version": "1.0.0",
+  "tasks": [
+    { "id": "env",         "title": "环境探测",           "desc": "当前 URL / sessionId / 登录态 / 输入框 / 新建按钮候选 / 侧栏会话项结构", "default": true },
+    { "id": "new_chat",    "title": "新建对话",           "desc": "点击「新建对话」，记录点击前后 pathname / sessionId 变化与耗时", "default": true },
+    { "id": "send_one",    "title": "发送一条短消息",     "desc": "发送「你好，请只回复 ok」，记录 URL/sessionId、耗时、请求与结束标记", "default": true },
+    { "id": "history_api", "title": "读取历史接口结构",   "desc": "同源请求 history_messages，取字段名与 accumulated_token_usage（不保留正文）", "default": true },
+    { "id": "send_again",  "title": "再发一条（看 token 增长）", "desc": "同一会话再发一条短消息，之后重读 history_messages 的 token 值", "default": false },
+    { "id": "open_old",    "title": "点开侧栏旧会话",     "desc": "点击侧栏里另一条历史会话，记录 URL/sessionId 变化与耗时", "default": false }
+  ]
+}

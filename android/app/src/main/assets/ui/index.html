@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Probe Kit</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="bg-glow"></div>
+
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 108 108" width="34" height="34">
+        <circle cx="54" cy="54" r="28" fill="none" stroke="#67E8F9" stroke-width="5"/>
+        <circle cx="54" cy="54" r="16" fill="none" stroke="#67E8F9" stroke-width="5"/>
+        <line x1="54" y1="54" x2="76" y2="32" stroke="#E0F2FE" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="54" cy="54" r="6" fill="#E0F2FE"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <div class="title">Probe Kit</div>
+      <div class="sub">真机探测台 · 当前目标 chat.deepseek.com</div>
+    </div>
+  </div>
+  <div class="pills">
+    <span class="pill" id="pill-login">加载中…</span>
+    <span class="pill" id="pill-sid">会话：—</span>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2>探测任务</h2>
+      <span class="muted" id="task-count"></span>
+    </div>
+    <div id="task-list" class="tasks"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>运行日志</h2>
+      <span class="muted" id="run-status">待机</span>
+    </div>
+    <div id="log" class="log"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>结果 JSON</h2>
+      <span class="muted" id="result-meta"></span>
+    </div>
+    <pre id="result" class="result">（暂无结果，运行任务后显示）</pre>
+    <div class="result-actions">
+      <button id="btn-copy" class="btn ghost" disabled>复制 JSON</button>
+      <button id="btn-export" class="btn ghost" disabled>导出文件</button>
+      <button id="btn-save" class="btn ghost" disabled>存到应用目录</button>
+    </div>
+  </section>
+</main>
+
+<div class="dock">
+  <button id="btn-run" class="btn primary big">一键运行所选任务</button>
+  <div class="dock-sub">
+    <button id="btn-open" class="btn ghost small">打开 DeepSeek 页面</button>
+    <button id="btn-reload" class="btn ghost small">重新加载页面</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
