@@ -1,0 +1,54 @@
+# Probe Kit (ds-probe)
+
+通用「真机网页探测」APK：在一个已登录的 WebView 里自动执行一组 JS 任务，把页面结构 / 接口结构 / 交互结果收集成 JSON 导出，用来给其它项目（如 AIChat 的 DeepSeek 会话绑定）提供真机实测数据。
+
+## 结构
+
+```
+android/app/src/main/
+  java/com/hiweny/probe/MainActivity.java   # 双 WebView（UI + 目标站）+ 两个 JS Bridge
+  assets/ui/                                 # 本地 UI（任务列表 / 日志 / 结果 / 导出）
+  assets/probe/runner.js                     # 注入目标页的 runner（工具函数 + 任务框架 + XHR hook）
+  assets/probe/tasks/*.js                    # 任务脚本（自动按文件名排序加载）
+  assets/probe/tasks.json                    # UI 用的任务清单（id/title/desc/default）
+```
+
+- **UI 侧桥** `window.ProbeNative`：`getState / getManifest / setView / runTasks / reloadDs / getLastResult / clearResult / saveFile / exportFile / copyText / toast`
+- **页面侧桥** `window.ProbePage`：`onEvent(json)`、`log(s)`（runner 用它上报 `run-start / task-start / task-end / all-done / state`）
+- 页面加载完成后自动注入 `runner.js + tasks/*.js`，并调用 `ProbeKit.boot()`。
+
+## 新增一个任务
+
+在 `assets/probe/tasks/` 加一个 `NN-xxx.js`：
+
+```js
+ProbeKit.register({
+  id: 'my_task',
+  title: '我的任务',
+  desc: '说明',
+  async run({ log, emit }) {
+    var K = ProbeKit;
+    // K.sleep / K.waitFor / K.findInput / K.sendText / K.pageFetch / K.describe / K.sid ...
+    return { ok: true };   // 返回值会进结果 JSON
+  }
+});
+```
+
+并在 `assets/probe/tasks.json` 里补一条同名 id（UI 展示用）。
+
+## 构建与发布
+
+GitHub Actions（`.github/workflows/android.yml`）：
+
+- push `main` → 构建并更新 `probe-latest` 预发布（资产 `ProbeKit.apk`）
+- 打 tag `probe-v*` → 正式 release（资产 `ProbeKit.apk` + `ProbeKit-1.0.0.apk`）
+
+固定下载：`https://github.com/Hiweny/ds-probe/releases/latest/download/ProbeKit.apk`
+
+签名用仓库 Secrets：`PROBE_KEYSTORE_BASE64 / PROBE_KEYSTORE_PASSWORD / PROBE_KEY_ALIAS / PROBE_KEY_PASSWORD`（缺失时回退 debug 签名）。`versionCode` 使用 `github.run_number` 自增，支持覆盖安装、保留登录态。
+
+## 使用流程
+
+1. 安装 APK → 点「打开 DeepSeek 页面」→ 手势登录（登录态保存在 WebView，后续覆盖安装不丢）
+2. 回到 Probe Kit → 勾选任务 → 「一键运行所选任务」→ 等自动跑完
+3. 结果面板「导出文件」保存 JSON，发回给开发者
