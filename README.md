@@ -41,7 +41,7 @@ ProbeKit.register({
 GitHub Actions（`.github/workflows/android.yml`）：
 
 - push `main` → 构建并更新 `probe-latest` 预发布（资产 `ProbeKit.apk`）
-- 打 tag `probe-v*` → 正式 release（资产 `ProbeKit.apk` + `ProbeKit-1.0.0.apk`）
+- 打 tag `probe-v*` → 正式 release（资产 `ProbeKit.apk` + `ProbeKit-1.1.0.apk`）
 
 固定下载：`https://github.com/Hiweny/ds-probe/releases/latest/download/ProbeKit.apk`
 

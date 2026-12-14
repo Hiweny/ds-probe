@@ -1,7 +1,7 @@
-/*! Probe Kit runner (injected into target page) */
+/*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.0.0', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.1.0', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -29,10 +29,17 @@
   K.sid = function () {
     try { var m = location.pathname.match(/\/a\/chat\/s\/([^\/?#]+)/); return m ? m[1] : ''; } catch (e) { return ''; }
   };
+  K.statePath = function () {
+    return { path: K.pathname(), sid: K.sid(), url: location.href, title: document.title };
+  };
+  K.rectOf = function (el) {
+    try { var b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; }
+    catch (e) { return { x: 0, y: 0, w: 0, h: 0 }; }
+  };
   K.describe = function (el) {
     if (!el) return null;
     var r = null;
-    try { var b = el.getBoundingClientRect(); r = { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; } catch (e) {}
+    try { r = K.rectOf(el); } catch (e) {}
     var cls = '';
     try { cls = (typeof el.className === 'string' ? el.className : (el.className && el.className.baseVal) || '').slice(0, 120); } catch (e) {}
     return {
@@ -102,70 +109,255 @@
     } catch (e) { return false; }
   };
 
-  /* ---------- 新建对话按钮候选 ---------- */
-  K._newChatEls = function () {
-    function sigOf(el) {
-      try { return ((el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '')).toLowerCase(); } catch (e) { return ''; }
-    }
-    function inSessionList(el) {
-      try {
-        if (el.closest && el.closest('a[href*="/a/chat/s/"]')) return true;
-        var a = el.closest ? el.closest('a[href]') : null;
-        if (a && (a.getAttribute('href') || '').indexOf('/a/chat/s/') >= 0) return true;
-        if (el.closest && el.closest('[data-session-id], [data-testid*="session-item"], [class*="session-item"]')) return true;
-      } catch (e) {}
-      return false;
-    }
-    var out = [];
-    var cands = document.querySelectorAll('button, a, [role="button"], div, span');
-    for (var i = 0; i < cands.length; i++) {
-      var el = cands[i];
+  /* ================================================================
+   * 新建对话按钮候选 v2
+   *   · 只认「开启新对话 / 新建对话 / 新建会话 / New chat」等明确文案，
+   *     **绝不**把标题恰为「新对话」的旧会话行当成按钮（v1 的误点根因）
+   *   · 落在会话行里（含 /a/chat/s/ 链接、data-session、session-item 等）一律排除
+   *   · 可见 / 可点 / 靠左上 的候选提权；位于滚动列表内的候选降权
+   * ================================================================ */
+  function _sigOf(el) {
+    try { return (((el.getAttribute && el.getAttribute('aria-label')) || '') + ' ' + ((el.getAttribute && el.getAttribute('title')) || '')).toLowerCase(); }
+    catch (e) { return ''; }
+  }
+  function _inScrollArea(el) {
+    try {
+      var p = el.parentElement;
+      for (var i = 0; i < 10 && p && p !== document.body && p !== document.documentElement; i++, p = p.parentElement) {
+        var cs = getComputedStyle(p);
+        var oy = cs.overflowY || cs.overflow || '';
+        if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  function _inSessionRow(el) {
+    try {
+      var p = el;
+      for (var i = 0; i < 9 && p && p !== document.body; i++, p = p.parentElement) {
+        var tag = (p.tagName || '').toUpperCase();
+        var href = (p.getAttribute && p.getAttribute('href')) || '';
+        if (href.indexOf('/a/chat/s/') >= 0) return true;
+        var any = '';
+        try {
+          var attrs = p.attributes || [];
+          for (var a = 0; a < attrs.length; a++) any += ' ' + attrs[a].name + '=' + attrs[a].value;
+        } catch (e) {}
+        if (/data-session|session-item|session_id|sessionId/i.test(any)) return true;
+        if (tag === 'A' && href) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  var NEW_CHAT_TEXTS = ['开启新对话', '新建对话', '新建会话', 'new chat'];
+
+  K.newChatDiag = function () {
+    var cands = [], rejected = [];
+    var nodes = document.querySelectorAll('button, a, [role="button"], div, span');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
       if (el.children && el.children.length > 4) continue;
       var t = K.textOf(el);
-      if (!t || t.length > 20) continue;
-      var sig = sigOf(el);
-      var hit = (t === '开启新对话' || t === 'New chat' || t === '新建对话' || t === '新对话' ||
-        sig.indexOf('new chat') >= 0 || sig.indexOf('开启新对话') >= 0 || sig.indexOf('新建对话') >= 0);
-      if (!hit) continue;
-      var inList = inSessionList(el);
-      var isBtn = el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button';
-      var leftish = false;
-      try { var r = el.getBoundingClientRect(); leftish = r.width > 0 && r.left < window.innerWidth * 0.4; } catch (e) {}
-      var score = 0;
-      if (inList) score = 0;
-      else if (t === '开启新对话' || t === 'New chat' || t === '新建对话') score = (leftish || isBtn) ? 5 : 2;
-      else if (sig.indexOf('new chat') >= 0 || sig.indexOf('开启新对话') >= 0 || sig.indexOf('新建对话') >= 0) score = leftish ? 4 : (isBtn ? 2 : 0);
-      else if (t === '新对话' && el.tagName !== 'A') score = leftish ? 3 : 1;
-      if (score > 0) out.push({ el: el, score: score, inList: inList, leftish: leftish, isBtn: isBtn, desc: K.describe(el) });
+      if (!t || t.length > 24) continue;
+      var tl = t.toLowerCase();
+      var sig = _sigOf(el);
+      var exact = NEW_CHAT_TEXTS.indexOf(t) >= 0 || NEW_CHAT_TEXTS.indexOf(tl) >= 0;
+      var sigHit = sig.indexOf('new chat') >= 0 || sig.indexOf('开启新对话') >= 0 || sig.indexOf('新建对话') >= 0;
+      if (!exact && !sigHit) {
+        if (t === '新对话' && rejected.length < 12) rejected.push(Object.assign({ reason: 'title-ambiguous' }, K.describe(el)));
+        continue;
+      }
+      var r = K.rectOf(el);
+      var visible = r.w > 0 && r.h > 0;
+      var isBtn = el.tagName === 'BUTTON' || el.tagName === 'A' || (el.getAttribute && el.getAttribute('role') === 'button');
+      if (_inSessionRow(el)) {
+        if (rejected.length < 12) rejected.push(Object.assign({ reason: 'in-session-row' }, K.describe(el)));
+        continue;
+      }
+      var inScroll = _inScrollArea(el);
+      var leftish = visible && r.x < Math.max(window.innerWidth * 0.45, 260);
+      var score = 10;
+      if (exact) score += 3;
+      if (visible) score += 6;
+      if (isBtn) score += 4;
+      if (leftish) score += 3;
+      if (inScroll) score -= 8;
+      if (visible && r.y < 140) score += 2;
+      cands.push({ el: el, score: score, exact: exact, visible: visible, isBtn: isBtn, leftish: leftish, inScroll: inScroll, desc: K.describe(el) });
     }
-    out.sort(function (a, b) { return b.score - a.score; });
-    return out;
+    cands.sort(function (a, b) { return b.score - a.score; });
+    return { cands: cands, rejected: rejected };
   };
   K.newChatCandidates = function () {
-    return K._newChatEls().slice(0, 12).map(function (x) {
-      return Object.assign({ score: x.score, inList: x.inList, leftish: x.leftish, isBtn: x.isBtn }, x.desc);
+    return K.newChatDiag().cands.slice(0, 12).map(function (x) {
+      return Object.assign({ score: x.score, exact: x.exact, visible: x.visible, isBtn: x.isBtn, leftish: x.leftish, inScroll: x.inScroll }, x.desc);
     });
   };
   K.clickNewChat = function () {
-    var c = K._newChatEls();
+    var c = K.newChatDiag().cands;
     if (!c.length) return { clicked: false, el: null };
     try { c[0].el.click(); return { clicked: true, el: c[0].desc }; }
     catch (e) { return { clicked: false, el: c[0].desc, error: String(e && e.message || e) }; }
   };
+  /** 新建对话（v2）：依次尝试候选并校验「真的落到了不含 sid 的新对话页」 */
+  K.newChatSmart = async function (opts) {
+    var o = opts || {};
+    var before = K.statePath();
+    if (!before.sid && before.path === '/') {
+      return { ok: true, changed: false, alreadyNew: true, via: 'noop', before: before, after: K.statePath() };
+    }
+    var diag = K.newChatDiag();
+    var tried = [];
+    var n = Math.min(diag.cands.length, o.maxTries || 4);
+    for (var i = 0; i < n; i++) {
+      var c = diag.cands[i];
+      try { c.el.click(); } catch (e) {}
+      var landed = await K.waitFor(function () { return !K.sid(); }, 1500, 120);
+      tried.push({ idx: i, score: c.score, el: c.desc, landedNew: !!landed, path: K.pathname(), sid: K.sid() });
+      if (landed) {
+        await K.sleep(300);
+        return { ok: true, changed: true, via: 'click', tried: tried, before: before, after: K.statePath(), diagCount: diag.cands.length };
+      }
+    }
+    return {
+      ok: false, changed: false, via: 'none', tried: tried, before: before, after: K.statePath(),
+      diagCount: diag.cands.length, cands: K.newChatCandidates().slice(0, 6), rejected: diag.rejected.slice(0, 6)
+    };
+  };
 
-  /* ---------- XHR hook：捕获 /api/v0/chat/completion ---------- */
+  /* ---------- 侧栏 / 顶部控件 DOM 信息 ---------- */
+  K.sidebarInfo = function () {
+    var out = {
+      anchors: 0, anchorSamples: [], exactXinDuiHua: [], topControls: [],
+      newChatAncestors: [], candidateVisible: 0
+    };
+    try {
+      var as = document.querySelectorAll('a[href]');
+      out.anchors = as.length;
+      var samples = [];
+      for (var i = 0; i < as.length && samples.length < 8; i++) {
+        var h = as[i].getAttribute('href') || '';
+        if (h.indexOf('/a/chat/s/') >= 0 || h === '/' || h.indexOf('/chat') >= 0) samples.push(K.describe(as[i]));
+      }
+      out.anchorSamples = samples;
+
+      var nodes = document.querySelectorAll('div, span, a, button, p');
+      for (var j = 0; j < nodes.length && out.exactXinDuiHua.length < 12; j++) {
+        var el = nodes[j];
+        if (el.children && el.children.length) continue;
+        if (K.textOf(el) === '新对话') out.exactXinDuiHua.push(K.describe(el));
+      }
+
+      var btns = document.querySelectorAll('button, [role="button"], .ds-button, [class*="ds-button"]');
+      for (var k = 0; k < btns.length && out.topControls.length < 16; k++) {
+        var b = btns[k], r = K.rectOf(b);
+        if (r.w <= 0 || r.h <= 0) continue;
+        if (r.y < 160 && r.x < Math.max(window.innerWidth * 0.5, 300)) out.topControls.push(K.describe(b));
+      }
+
+      var diag = K.newChatDiag();
+      out.candidateVisible = diag.cands.filter(function (c) { return c.visible; }).length;
+      if (diag.cands.length) {
+        var p = diag.cands[0].el, chain = [];
+        for (var d = 0; d < 6 && p && p !== document.body; d++, p = p.parentElement) chain.push(K.describe(p));
+        out.newChatAncestors = chain;
+      }
+    } catch (e) { out.error = String(e && e.message || e); }
+    return out;
+  };
+  /** 找到侧栏根容器（包含「开启新对话」按钮与历史会话列表的那一块） */
+  K.sidebarRoot = function () {
+    try {
+      var diag = K.newChatDiag();
+      var start = diag.cands.length ? diag.cands[0].el : null;
+      if (!start) return null;
+      var p = start;
+      for (var i = 0; i < 8 && p && p !== document.body; i++, p = p.parentElement) {
+        var txt = K.textOf(p);
+        var r = K.rectOf(p);
+        if ((txt.length > 24 || r.h > 180) && p.parentElement !== document.body) return p;
+      }
+      return start.parentElement;
+    } catch (e) { return null; }
+  };
+  /** 打开侧栏（如果「开启新对话」当前不可见，尝试点顶部控件里的菜单按钮） */
+  K.toggleSidebar = async function () {
+    var diag = K.newChatDiag();
+    var visible = diag.cands.some(function (c) { return c.visible; });
+    if (visible) return { alreadyVisible: true };
+    var ctl = (K.sidebarInfo().topControls || []).filter(function (c) {
+      var s = ((c.aria || '') + ' ' + (c.title || '') + ' ' + (c.cls || '')).toLowerCase();
+      return /menu|sidebar|侧栏|导航|菜单|展开|open|toggle/.test(s) || true;
+    });
+    // 取第一个「可见、小方块」按钮（汉堡通常在左上角）
+    var pick = null;
+    for (var i = 0; i < ctl.length; i++) {
+      var rr = ctl[i].rect || {};
+      if (rr.w > 0 && rr.w <= 60 && rr.h > 0 && rr.h <= 60) { pick = ctl[i]; break; }
+    }
+    if (!pick) return { alreadyVisible: false, clicked: null, reason: 'NO_TOP_CONTROL', topControls: ctl };
+    var els = document.querySelectorAll('button, [role="button"], .ds-button, [class*="ds-button"], a');
+    var target = null;
+    for (var j = 0; j < els.length; j++) {
+      var d = K.describe(els[j]);
+      if (d.tag === pick.tag && d.cls === pick.cls && d.rect && pick.rect && d.rect.x === pick.rect.x && d.rect.y === pick.rect.y) { target = els[j]; break; }
+    }
+    if (!target) return { alreadyVisible: false, clicked: pick, reason: 'NOT_FOUND_FOR_CLICK' };
+    try { target.click(); } catch (e) {}
+    await K.sleep(700);
+    var visAfter = K.newChatDiag().cands.some(function (c) { return c.visible; });
+    if (!visAfter) {
+      // 可能它本来就是开着的（点了反而关上），再点一次恢复
+      try { target.click(); } catch (e) {}
+      await K.sleep(700);
+      visAfter = K.newChatDiag().cands.some(function (c) { return c.visible; });
+    }
+    return { alreadyVisible: false, clicked: pick, visibleAfter: visAfter };
+  };
+
+  /* ---------- XHR hook：捕获 API 调用轨迹 + /api/v0/chat/completion ---------- */
   var reply = null;
+  var calls = [];
+  function noteCall(m, u, body) {
+    try {
+      var item = { m: String(m || '').toUpperCase(), u: String(u || '').slice(0, 120), at: Date.now() };
+      if (body && typeof body === 'string' && body.length && body.charAt(0) === '{') {
+        try { var j = JSON.parse(body); item.bodyKeys = Object.keys(j).slice(0, 14); } catch (e) {}
+      }
+      calls.push(item);
+      if (calls.length > 40) calls.shift();
+    } catch (e) {}
+  }
   (function () {
     try {
       var O = XMLHttpRequest.prototype.open, S = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.open = function (m, u) {
-        try { this.__probeUrl = String(u); } catch (e) {}
+        try { this.__probeUrl = String(u); this.__probeMethod = m; } catch (e) {}
         return O.apply(this, arguments);
       };
       XMLHttpRequest.prototype.send = function (body) {
         try {
-          if (this.__probeUrl && this.__probeUrl.indexOf('/api/v0/chat/completion') >= 0) {
-            var rec = { startedAt: Date.now(), endedAt: 0, done: false, bytes: 0, reqChars: body ? String(body).length : 0, hasComplete: false, hasDone: false, status: 0 };
+          var u = this.__probeUrl || '';
+          if (u && u.indexOf('/api/v0/') >= 0) noteCall(this.__probeMethod, u, body);
+          if (u && u.indexOf('/api/v0/chat/completion') >= 0) {
+            var reqMeta = null;
+            try {
+              var bj = JSON.parse(String(body || '{}'));
+              reqMeta = {
+                keys: Object.keys(bj),
+                chat_session_id: bj.chat_session_id || '',
+                parent_message_id: bj.parent_message_id || '',
+                thinking_enabled: bj.thinking_enabled,
+                search_enabled: bj.search_enabled,
+                promptChars: typeof bj.prompt === 'string' ? bj.prompt.length : -1,
+                refFileIds: Array.isArray(bj.ref_file_ids) ? bj.ref_file_ids.length : 0
+              };
+            } catch (e) { reqMeta = { raw: String(body || '').slice(0, 160) }; }
+            var rec = {
+              startedAt: Date.now(), endedAt: 0, done: false, bytes: 0,
+              reqChars: body ? String(body).length : 0, req: reqMeta,
+              hasComplete: false, hasDone: false, hasUsage: false, status: 0
+            };
             reply = rec;
             this.addEventListener('loadend', function () {
               rec.endedAt = Date.now();
@@ -176,6 +368,7 @@
                 rec.bytes = t.length;
                 rec.hasComplete = /generate-complete/.test(t);
                 rec.hasDone = /\[DONE\]/.test(t);
+                rec.hasUsage = /accumulated_token_usage|"usage"/.test(t);
               } catch (e) {}
             });
           }
@@ -186,12 +379,13 @@
   })();
   K.lastReply = function () { return reply; };
   K.resetReply = function () { reply = null; };
+  K.apiTrace = function () { return calls.slice(); };
   K.waitReply = function (timeoutMs) {
     var t0 = Date.now();
     return new Promise(function (resolve) {
       (function loop() {
         if (reply && reply.done) return resolve(reply);
-        if (Date.now() - t0 > (timeoutMs || 150000)) return resolve(reply ? { timeout: true, done: reply.done, bytes: reply.bytes, status: reply.status } : { timeout: true, done: false });
+        if (Date.now() - t0 > (timeoutMs || 150000)) return resolve(reply ? { timeout: true, done: reply.done, bytes: reply.bytes, status: reply.status, req: reply.req } : { timeout: true, done: false });
         setTimeout(loop, 300);
       })();
     });
@@ -220,7 +414,7 @@
     var sent = await K.waitFor(function () { return K.lastReply(); }, 8000, 100);
     var r = await K.waitReply(150000);
     await K.sleep(500);
-    return { via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r, afterSid: K.sid() };
+    return { via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r, afterSid: K.sid(), afterTitle: document.title };
   };
 
   /* ---------- 页面内同源请求 ---------- */
@@ -231,12 +425,26 @@
       }).catch(function (e) { return { status: 0, ok: false, len: 0, text: '', error: String(e && e.message || e) }; });
     } catch (e) { return Promise.resolve({ status: 0, ok: false, len: 0, text: '', error: String(e && e.message || e) }); }
   };
+  /** 在任意嵌套 JSON 里找某个 key（返回首次命中的值和所在路径） */
+  K.deepGet = function (obj, key, depth) {
+    var hit = { path: '', value: undefined, count: 0 };
+    (function walk(o, p, d) {
+      if (!o || typeof o !== 'object' || d > (depth || 6)) return;
+      if (Array.isArray(o)) { for (var i = 0; i < o.length; i++) walk(o[i], p + '[' + i + ']', d + 1); return; }
+      Object.keys(o).forEach(function (k) {
+        var v = o[k], np = p ? p + '.' + k : k;
+        if (k === key) { hit.count++; if (hit.path === '') { hit.path = np; hit.value = v; } }
+        if (v && typeof v === 'object') walk(v, np, d + 1);
+      });
+    })(obj, '', 0);
+    return hit;
+  };
 
   /* ---------- 状态 ---------- */
   K.state = function () {
     return {
       url: location.href, path: K.pathname(), sid: K.sid(), loggedIn: K.loggedIn(),
-      title: document.title, running: K.running,
+      title: document.title, running: K.running, version: K.version,
       tasks: K.tasks.map(function (t) { return { id: t.id, title: t.title || t.id, desc: t.desc || '' }; })
     };
   };
@@ -249,7 +457,7 @@
     if (K.running) return;
     K.running = true;
     var list = (K.tasks || []).filter(function (t) { return !ids || !ids.length || ids.indexOf(t.id) >= 0; });
-    var result = { ts: Date.now(), ua: navigator.userAgent, url: location.href, tasks: [] };
+    var result = { ts: Date.now(), version: K.version, ua: navigator.userAgent, url: location.href, tasks: [] };
     emit({ type: 'run-start', ids: list.map(function (t) { return t.id; }) });
     (async function () {
       for (var i = 0; i < list.length; i++) {
