@@ -17,6 +17,7 @@ ProbeKit.register({
     ].join('\n');
     out.turn1_prompt_preview = skill.slice(0, 220);
     out.turn1 = await K.sendText(skill);
+    if (out.turn1 && out.turn1.rateLimited) { out.aborted = 'rate-limited'; out.after = K.statePath(); return out; }
     await K.sleep(25000);
     var p2 = '再用同一套流程，帮我找一张表达「摸鱼」的表情包，同样给出图片直链 + 台词/大肥鱼说/画面细节。';
     out.turn2_prompt_preview = p2;

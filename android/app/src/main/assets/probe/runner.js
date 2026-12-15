@@ -1,7 +1,7 @@
 /*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.4.2', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.4.3', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -700,6 +700,19 @@
         if (err) item.error = err;
         result.tasks.push(item);
         emit({ type: 'task-end', id: t.id, title: t.title || t.id, ok: ok, ms: ms, index: i, total: list.length, data: data, error: err });
+        var hitLimit = false;
+        try {
+          if (data && ((data.turn1 && data.turn1.rateLimited) || (data.turn2 && data.turn2.rateLimited))) hitLimit = true;
+        } catch (e) {}
+        if (hitLimit) {
+          for (var j = i + 1; j < list.length; j++) {
+            var st = list[j];
+            result.tasks.push({ id: st.id, ok: false, ms: 0, skipped: true, error: 'SKIPPED_RATE_LIMITED', data: null });
+            emit({ type: 'task-end', id: st.id, title: st.title || st.id, ok: false, ms: 0, index: j, total: list.length, data: null, error: 'SKIPPED_RATE_LIMITED' });
+          }
+          result.aborted = 'rate-limited';
+          break;
+        }
         await K.sleep(350);
       }
       result.doneAt = Date.now();
