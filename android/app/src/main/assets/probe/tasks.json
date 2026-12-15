@@ -1,6 +1,6 @@
 {
   "app": "ds-probe",
-  "version": "1.4.2",
+  "version": "1.4.4",
   "tasks": [
     {
       "id": "view_source_test",

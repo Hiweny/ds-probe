@@ -19,7 +19,7 @@ android {
         targetSdk 34
         def vcEnv = System.getenv('PROBE_VERSION_CODE')
         versionCode = (vcEnv == null || vcEnv.isEmpty()) ? 1 : Integer.parseInt(vcEnv)
-        versionName = "1.4.3"
+        versionName = "1.4.4"
         vectorDrawables.useSupportLibrary = false
     }
 

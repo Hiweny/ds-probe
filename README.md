@@ -72,3 +72,9 @@ GitHub Actions（`.github/workflows/android.yml`）：
 - `pdf_deep_test`：arXiv PDF 的分页标记、PDF 内 find、loc/num_lines；
 - `json_deep_test`：栗次元 / LoliAPI JSON 的 find 与按行读取；
 - `skill_multi_turn`：修复抓取后的表情包找图多轮复测（间隔 25s）。
+
+## v1.4.4（2026-12-16）
+
+- 人机验证手动通过：runner 捕获 completion 响应头并检测页面验证弹窗，命中后暂停任务、上报 `need-verify`；
+- 控制台弹出提醒框「检测到人机验证」→ 点「前往验证」切到 DeepSeek 页面完成验证 → 点页面底部「✓ 已完成验证 · 返回控制台」→ 自动回调 `ProbeKit.resumeAfterVerify()`，返回控制台并重试发送；
+- 响应头（前 1200 字）写入 `reply.head`，验证标记写入 `verifyDetected/verifyInfo`，任务结果记录 `attempts`。

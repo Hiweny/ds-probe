@@ -97,7 +97,15 @@
   window.__probeEvent = function (type, payload) {
     try {
       if (type === 'state') { updateState(payload); return; }
-      if (type === 'view') { return; }
+      if (type === 'view') {
+        if (payload === 'ui' && S.running && !$('#verify-mask').hidden) { /* keep */ }
+        return;
+      }
+      if (type === 'verify-done') {
+        hideVerifyMask();
+        log('✓ 已完成人机验证，返回控制台，任务继续重试发送…', 'ok');
+        return;
+      }
       if (type === 'run-start') { setRunning(true); log('开始运行所选任务…', 'dim'); return; }
       if (type === 'page') {
         var ev = {};
@@ -115,8 +123,13 @@
         }
         else if (t === 'all-done') {
           setRunning(false);
+          hideVerifyMask();
           log('全部完成', 'ok');
           setResult(ev.resultJson || '');
+        }
+        else if (t === 'need-verify') {
+          log('⚠ 触发人机验证，任务已暂停等待手动验证', 'err');
+          showVerifyMask();
         }
         else if (t === 'state') {
           try { updateState(JSON.parse(ev.stateJson || '{}')); } catch (e) {}
@@ -125,7 +138,24 @@
     } catch (e) { log('事件处理异常：' + (e && e.message || e), 'err'); }
   };
 
+  function showVerifyMask() {
+    var m = $('#verify-mask'); if (m) m.hidden = false;
+  }
+  function hideVerifyMask() {
+    var m = $('#verify-mask'); if (m) m.hidden = true;
+  }
+
   function bind() {
+    var vgo = $('#btn-verify-go');
+    if (vgo) vgo.addEventListener('click', function () {
+      hideVerifyMask();
+      try { if (api() && api().setView) api().setView('ds'); } catch (e) {}
+    });
+    var vlater = $('#btn-verify-later');
+    if (vlater) vlater.addEventListener('click', function () {
+      hideVerifyMask();
+      log('已暂时关闭验证提醒；任务仍在等待验证，可再次点击「前往验证」或顶栏按钮', 'dim');
+    });
     $('#btn-run').addEventListener('click', function () {
       if (S.running) return;
       var ids = Object.keys(S.selected).filter(function (k) { return S.selected[k]; });

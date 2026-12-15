@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private TextView consoleBtn;
+    private TextView verifyReturnBtn;
+    private boolean verifyPending = false;
     private WebView dsWeb;
     private WebView uiWeb;
     private boolean showingDs = false;
@@ -79,6 +81,7 @@ public class MainActivity extends Activity {
         createDsWeb();
         createUiWeb();
         createConsoleButton();
+        createVerifyButton();
         try {
             if (Build.VERSION.SDK_INT >= 33
                     && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -111,6 +114,43 @@ public class MainActivity extends Activity {
         lp.setMargins(0, dp(44), dp(10), 0);
         consoleBtn.setVisibility(View.GONE);
         root.addView(consoleBtn, lp);
+    }
+
+    /** 人机验证时，在 DeepSeek 页面悬浮一个「已完成验证，返回控制台」按钮。 */
+    private void createVerifyButton() {
+        verifyReturnBtn = new TextView(this);
+        verifyReturnBtn.setText("✓ 已完成验证 · 返回控制台");
+        verifyReturnBtn.setTextSize(13f);
+        verifyReturnBtn.setTextColor(0xFFFFFFFF);
+        verifyReturnBtn.setPadding(dp(14), dp(9), dp(14), dp(9));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xDDe11d48);
+        g.setCornerRadius(dp(20));
+        g.setStroke(dp(1), 0x88FFFFFF);
+        verifyReturnBtn.setBackground(g);
+        if (Build.VERSION.SDK_INT >= 21) verifyReturnBtn.setElevation(dp(8));
+        verifyReturnBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { completeVerifyAndReturn(); }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(0, 0, 0, dp(72));
+        verifyReturnBtn.setVisibility(View.GONE);
+        root.addView(verifyReturnBtn, lp);
+    }
+
+    private void completeVerifyAndReturn() {
+        verifyPending = false;
+        if (verifyReturnBtn != null) verifyReturnBtn.setVisibility(View.GONE);
+        if (dsWeb != null) {
+            try {
+                dsWeb.evaluateJavascript("(function(){try{return window.ProbeKit && window.ProbeKit.resumeAfterVerify ? window.ProbeKit.resumeAfterVerify() : false;}catch(e){return false;}})()", null);
+            } catch (Throwable ignored) {}
+        }
+        setDsView(false);
+        notifyUi("verify-done", "");
+        toast("已确认验证，返回控制台并继续任务");
     }
 
     @Override
@@ -282,6 +322,11 @@ public class MainActivity extends Activity {
             consoleBtn.setVisibility(toDs ? View.VISIBLE : View.GONE);
             if (toDs) try { consoleBtn.bringToFront(); } catch (Throwable ignored) {}
         }
+        if (verifyReturnBtn != null) {
+            boolean showVerifyBtn = toDs && verifyPending;
+            verifyReturnBtn.setVisibility(showVerifyBtn ? View.VISIBLE : View.GONE);
+            if (showVerifyBtn) try { verifyReturnBtn.bringToFront(); } catch (Throwable ignored) {}
+        }
         if (toDs) pushState();
         notifyUi("view", toDs ? "ds" : "ui");
     }
@@ -311,9 +356,18 @@ public class MainActivity extends Activity {
                         String type = o.optString("type", "");
                         if ("all-done".equals(type)) {
                             running = false;
+                            verifyPending = false;
                             lastResultJson = o.optString("resultJson", "");
                             setDsView(false);
                             try { ProbeService.finish(MainActivity.this); } catch (Throwable ignored) {}
+                        } else if ("need-verify".equals(type)) {
+                            verifyPending = true;
+                            if (showingDs && verifyReturnBtn != null) {
+                                verifyReturnBtn.setVisibility(View.VISIBLE);
+                                try { verifyReturnBtn.bringToFront(); } catch (Throwable ignored) {}
+                            }
+                            toast("检测到人机验证，请前往验证页面完成验证");
+                            notifyUi("need-verify", json == null ? "{}" : json);
                         } else if ("run-start".equals(type)) {
                             running = true;
                             try { ProbeService.start(MainActivity.this); } catch (Throwable ignored) {}

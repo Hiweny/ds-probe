@@ -1,7 +1,7 @@
 /*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.4.3', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.4.4', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -409,6 +409,8 @@
                 rec.hasComplete = /generate-complete/.test(t);
                 rec.hasDone = /\[DONE\]/.test(t);
                 rec.hasUsage = /accumulated_token_usage|"usage"/.test(t);
+                rec.head = t.slice(0, 1200);
+                rec.verifyHint = /captcha|verify|verification|人机|验证码|安全验证|challenge/i.test(t);
               } catch (e) {}
             });
           }
@@ -593,53 +595,127 @@
     return info;
   };
 
+  /** 检测是否触发了人机验证（响应体或页面验证弹窗/iframe） */
+  K.detectVerify = function (r) {
+    var reasons = [];
+    var head = '';
+    try { head = (r && r.head) ? String(r.head) : ''; } catch (e) {}
+    if (r && r.verifyHint) reasons.push('response-verifyHint');
+    if (/captcha|verify|verification|challenge|人机|安全验证|验证码/i.test(head)) reasons.push('response-head');
+    try {
+      if (document.querySelector('iframe[src*="captcha"], iframe[src*="verify"], [id*="captcha" i], [class*="captcha" i], [class*="tcaptcha"], [class*="shumei"], [class*="sec-verify"], [class*="verify-bar"]')) {
+        reasons.push('dom-captcha');
+      }
+      var all = document.querySelectorAll('div, span, p, h1, h2, h3');
+      for (var i = 0; i < all.length && i < 4000; i++) {
+        var el = all[i];
+        try {
+          if (el.children && el.children.length > 2) continue;
+          var tx = K.textOf(el);
+          if (tx && tx.length <= 60 && /人机验证|安全验证|拖动.{0,4}滑块|请完成.{0,6}验证|验证一下你是人类/.test(tx)) {
+            reasons.push('dom-text:' + tx);
+            break;
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+    return { detected: reasons.length > 0, reasons: reasons, responseHead: head.slice(0, 300) };
+  };
+
+  var verifyWaiter = null;
+  K.waitForVerify = function (timeoutMs) {
+    return new Promise(function (resolve) {
+      var done = false;
+      verifyWaiter = function (ok) { if (done) return; done = true; verifyWaiter = null; resolve(ok !== false); };
+      setTimeout(function () { if (!done) { done = true; verifyWaiter = null; resolve(false); } }, timeoutMs || 600000);
+    });
+  };
+  K.resumeAfterVerify = function () {
+    if (verifyWaiter) { verifyWaiter(true); return true; }
+    return false;
+  };
+  K.cancelVerifyWait = function () { if (verifyWaiter) verifyWaiter(false); };
+
   K.sendText = async function (text) {
-    var input = K.findInput();
-    if (!input) return { error: 'NO_INPUT' };
+    var input0 = K.findInput();
+    if (!input0) return { error: 'NO_INPUT' };
     var preAnswer = '', preThinking = '';
     try { preAnswer = K.readAnswer(); preThinking = K.readThinking(); } catch (e) {}
-    K.resetReply();
-    var t0 = Date.now();
-    var cap = { thinking: '', answer: '' };
-    var capTimer = setInterval(function () {
+    var totalT0 = Date.now();
+    var attempts = [];
+    var result = null;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var input = K.findInput();
+      if (!input) return { error: 'NO_INPUT_AFTER_VERIFY', attempts: attempts };
+      K.resetReply();
+      var t0 = Date.now();
+      var cap = { thinking: '', answer: '' };
+      var capTimer = setInterval(function () {
+        try {
+          // 每轮都以「当前最新」为准覆盖，不能用最长文本（否则第二轮短回复会被上一轮长回复顶掉）
+          var th = K.readThinking(); if (th) cap.thinking = th;
+          var an = K.readAnswer(); if (an) cap.answer = an;
+        } catch (e) {}
+      }, 350);
+      K.nativeFill(input, text);
+      await K.sleep(140);
+      var btn = K.findSendButton(input);
+      var btnInfo = btn ? K.describe(btn) : null;
+      var via = '';
+      if (btn && !K.isBtnDisabled(btn)) {
+        via = 'click';
+        try { btn.click(); } catch (e) {}
+      } else {
+        via = 'enter';
+        try {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        } catch (e) {}
+      }
+      var sent = await K.waitFor(function () { return K.lastReply(); }, 8000, 100);
+      var r = await K.waitReply(240000);
+      await K.sleep(900);
+      try { clearInterval(capTimer); } catch (e) {}
       try {
-        // 每轮都以「当前最新」为准覆盖，不能用最长文本（否则第二轮短回复会被上一轮长回复顶掉）
-        var th = K.readThinking(); if (th) cap.thinking = th;
-        var an = K.readAnswer(); if (an) cap.answer = an;
+        var th2 = K.readThinking(); if (th2) cap.thinking = th2;
+        var an2 = K.readAnswer(); if (an2) cap.answer = an2;
       } catch (e) {}
-    }, 350);
-    K.nativeFill(input, text);
-    await K.sleep(140);
-    var btn = K.findSendButton(input);
-    var btnInfo = btn ? K.describe(btn) : null;
-    var via = '';
-    if (btn && !K.isBtnDisabled(btn)) {
-      via = 'click';
-      try { btn.click(); } catch (e) {}
-    } else {
-      via = 'enter';
-      try {
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-        input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-      } catch (e) {}
+      var verify = K.detectVerify(r);
+      var res = {
+        via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r,
+        afterSid: K.sid(), afterTitle: document.title,
+        attempt: attempt + 1,
+        verifyDetected: !!verify.detected, verifyInfo: verify,
+        rateLimited: !verify.detected && K.looksRateLimited(r, cap.answer),
+        answerChanged: !!cap.answer && cap.answer !== preAnswer,
+        thinkingChanged: !!cap.thinking && cap.thinking !== preThinking,
+        thinkingLen: cap.thinking.length, thinking: cap.thinking.slice(0, 40000),
+        answerLen: cap.answer.length, answer: cap.answer.slice(0, 40000)
+      };
+      attempts.push({ attempt: attempt + 1, via: via, elapsedMs: res.elapsedMs, bytes: (r && r.bytes) || 0, verify: verify.detected, reasons: verify.reasons });
+      result = res;
+      if (verify.detected) {
+        log('检测到人机验证：' + verify.reasons.join(','));
+        emit({ type: 'need-verify', taskStage: attempt + 1, info: verify });
+        if (attempt === 0) {
+          var ok = await K.waitForVerify(600000);
+          res.verifyWaitMs = Date.now() - t0;
+          if (!ok) {
+            res.verifyTimeout = true;
+            break;
+          }
+          log('用户已完成验证，返回控制台，重试发送');
+          await K.sleep(1200);
+          continue;
+        }
+      }
+      break;
     }
-    var sent = await K.waitFor(function () { return K.lastReply(); }, 8000, 100);
-    var r = await K.waitReply(240000);
-    await K.sleep(900);
-    try { clearInterval(capTimer); } catch (e) {}
-    try {
-      var th2 = K.readThinking(); if (th2) cap.thinking = th2;
-      var an2 = K.readAnswer(); if (an2) cap.answer = an2;
-    } catch (e) {}
-    return {
-      via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r,
-      afterSid: K.sid(), afterTitle: document.title,
-      rateLimited: K.looksRateLimited(r, cap.answer),
-      answerChanged: !!cap.answer && cap.answer !== preAnswer,
-      thinkingChanged: !!cap.thinking && cap.thinking !== preThinking,
-      thinkingLen: cap.thinking.length, thinking: cap.thinking.slice(0, 40000),
-      answerLen: cap.answer.length, answer: cap.answer.slice(0, 40000)
-    };
+    if (result) {
+      result.attempts = attempts;
+      result.totalElapsedMs = Date.now() - totalT0;
+    }
+    return result;
   };
 
   /* ---------- 页面内同源请求 ---------- */
