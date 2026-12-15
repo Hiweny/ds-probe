@@ -1,6 +1,6 @@
 {
   "app": "ds-probe",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "tasks": [
     { "id": "net_verify_round2", "title": "联网语法补测（open/find/行号/OR/日期）", "desc": "验证 open 行号/loc/num_lines、find 行号上下文、括号 OR、before:、site+filetype、引号+排除词；两轮间隔 25s", "default": true },
     { "id": "meme_skill_round2", "title": "Skill 复测：aigengtu 表情包找图", "desc": "表情包找图 skill 依次找「委屈」「摸鱼」，两轮间隔 25s", "default": true },

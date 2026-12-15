@@ -59,3 +59,7 @@ GitHub Actions（`.github/workflows/android.yml`）：
 - 长任务后台保活：运行任务时启动前台服务（常驻通知 + 短时 WakeLock），结束后发「任务已完成」通知并自动切回控制台。
 - runner 修复：`readAnswer` 排除思考块、增加 `rateLimited` 限流/截断标记；多轮任务间隔 25s。
 - 新任务覆盖旧任务；维护/实验注意项见 `docs/NOTES.md`，发现见 `docs/FINDINGS.md`。
+
+## v1.4.1 修补（2026-12-16）
+
+- runner 抓取改为覆盖式取最新（修复多轮短回复被首轮长回复顶掉的问题），`readThinking` 取最靠下的最新思考块，结果新增 `answerChanged/thinkingChanged`。

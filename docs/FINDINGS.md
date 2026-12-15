@@ -86,3 +86,23 @@
 - aigengtu 表情包流程：能搜到条目页并输出 `https://img.aigengtu.com/meme/3566.jpg` + 大肥鱼说/画面细节。
 - 限流：同一会话两轮间隔约 5s 时，第二轮 XHR 1.9s 返回 281 字节（无 [DONE]/generate-complete），页面不渲染新回复；
   后续任务两轮间隔改为 25s。v1.4.0 runner 已加 `looksRateLimited` 标记，readAnswer 排除思考块内 `.ds-markdown`。
+
+## 2026-12-16 · v1.4.0 第2轮探测结果（ts 17973584xx~，无限流）
+
+### 补充验证的联网能力
+- **find（页内查找）**：✓ 打开 GitHub README 后 find `671B` 命中 6 处，行号 L13/L53/L71/L106/L175/L179，并给出行上下文。
+- **loc / num_lines（按行范围读取）**：✓ 只读取 L10–L24 成功，不会返回整页。
+- **括号 + OR**：✗ `(site:github.com OR site:arxiv.org) DeepSeek-V3 671B` 返回空结果（多次执行均空），不可依赖。
+- **before: 日期过滤**：△ 不严格（出现 2024-12-26 > 2024-12-01 的结果）。
+- **site: + filetype: 组合**：△ `site:github.com filetype:pdf DeepSeek_V3` 结果全在 github.com 但未必是 PDF 文件。
+- **引号 + 排除词**：△ `"DeepSeek-V3" -Qwen` 仍未清理掉正文片段里的 Qwen 内容，排除词只作用标题/摘要层。
+- **JSON 图片接口（栗次元 / LoliAPI）**：✓ 都能直接打开读 JSON：
+  - `https://t.alcy.cc/json?moe=2` → `{code:200,count:2,data:[{id,link}...],links:[...]}`，直链在 `data[].link`；
+  - `https://www.loliapi.com/acg/pe/?type=json` → `{url,width,height,ratio}`。
+- **GitHub 代理**：✓ 本次 raw 直链与 `https://gh.geekertao.top/<raw链接>` 都成功打开且内容一致（DeepSeek 引用了 Introduction 的 671B/37B 原文与 Model Downloads 表格）。
+- **MathJS 计算 API**：✓ `https://api.mathjs.org/v4/?expr=...` 可读取纯文本结果；默认 JS number 对大整数会丢精度，需用 `bignumber(...)`；MathJS 中 `log` 是自然对数（没有 `ln`），`log10` 是以10为底。
+- **aigengtu 表情包 skill**：✓ turn1 成功输出 `https://img.aigengtu.com/meme/089.webp` + 台词/大肥鱼说/画面细节；turn2（摸鱼）请求已正常发出并返回 94KB，但抓取仍显示 turn1 的答案（runner 旧版按“最长文本”保留，短回复被覆盖失败），v1.4.1 已改为「覆盖式取最新」并增加 `answerChanged/thinkingChanged`。
+- 未测项：`view_source: true` 看原始 HTML 源码、PDF 的页标记（===== Page N =====）/PDF 文本层 find、JSON 里的 find、图片检索能力、`loc/num_lines` 对 PDF/JSON 的效果。
+
+### v1.4.1 改动
+- `readThinking` 改为取最靠下的最新思考块；捕获改为覆盖式取最新（避免多轮短回复被旧长回复顶掉），新增 `answerChanged/thinkingChanged`。

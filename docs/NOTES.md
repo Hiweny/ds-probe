@@ -44,3 +44,12 @@
 - `image_api_skills`：栗次元 + LoliAPI JSON 接口
 - `github_proxy_skill`：GitHub 搜索 + gh.geekertao.top 代理 raw
 - `mathjs_skill`：MathJS URL 计算服务
+
+## 第2轮补充注意项（2026-12-16）
+
+- 抓取回复不能用「最长文本」保留：同一会话第二轮如果回复比第一轮短，旧逻辑会把第一轮答案留在结果里（第二轮实际已收到 94KB 响应）。
+  v1.4.1 改为每轮覆盖取最新（`answerChanged/thinkingChanged` 可判断本轮是否真的拿到新内容）。
+- 括号+OR、before:、filetype 组合、排除词在 DeepSeek 官网内置检索里都不可靠；技能描述里尽量不要依赖这些，
+  优先用 `site:` + `inurl:` + `"精确短语"` + 关键词，并配合 open / loc+num_lines / find。
+- 下一轮待测：`view_source: true`（原始 HTML，对 JS 渲染页面可能信息更多）、PDF 页标记与 PDF 文本层 find、JSON 的 find/loc、
+  图片检索、以及多步骤 skill 串联（搜索→open→find/行范围/URL 服务）。

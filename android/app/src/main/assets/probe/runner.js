@@ -1,7 +1,7 @@
 /*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.4.0', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.4.1', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -474,10 +474,10 @@
     await K.sleep(280);
     return { before: K.modeInfoSimple(before), acted: acted, after: K.modeInfoSimple() };
   };
-  /** 抓取当前页面里可见的思考过程文本（取最长的一段） */
+  /** 抓取当前页面里可见的最新（最靠下）思考过程文本 */
   K.readThinking = function () {
     var sels = ['.ds-think-content', '[class*="think-content"]', '[class*="ds-think"]', '[class*="thinking"]', '[class*="reasoning"]', '._74c0879'];
-    var best = '';
+    var best = '', bestTop = -1e9, bestLen = -1;
     for (var si = 0; si < sels.length; si++) {
       var els = [];
       try { els = document.querySelectorAll(sels[si]); } catch (e) { continue; }
@@ -487,7 +487,10 @@
           var rr = el.getBoundingClientRect();
           if (rr && rr.width === 0 && rr.height === 0) continue;
           var t = (el.innerText || el.textContent || '').trim();
-          if (t.length > best.length) best = t;
+          if (!t) continue;
+          if (rr.top > bestTop + 4 || (Math.abs(rr.top - bestTop) <= 4 && t.length > bestLen)) {
+            best = t; bestTop = rr.top; bestLen = t.length;
+          }
         } catch (e) {}
       }
     }
@@ -531,13 +534,16 @@
   K.sendText = async function (text) {
     var input = K.findInput();
     if (!input) return { error: 'NO_INPUT' };
+    var preAnswer = '', preThinking = '';
+    try { preAnswer = K.readAnswer(); preThinking = K.readThinking(); } catch (e) {}
     K.resetReply();
     var t0 = Date.now();
     var cap = { thinking: '', answer: '' };
     var capTimer = setInterval(function () {
       try {
-        var th = K.readThinking(); if (th && th.length > cap.thinking.length) cap.thinking = th;
-        var an = K.readAnswer(); if (an && an.length >= cap.answer.length) cap.answer = an;
+        // 每轮都以「当前最新」为准覆盖，不能用最长文本（否则第二轮短回复会被上一轮长回复顶掉）
+        var th = K.readThinking(); if (th) cap.thinking = th;
+        var an = K.readAnswer(); if (an) cap.answer = an;
       } catch (e) {}
     }, 350);
     K.nativeFill(input, text);
@@ -560,13 +566,15 @@
     await K.sleep(900);
     try { clearInterval(capTimer); } catch (e) {}
     try {
-      var th2 = K.readThinking(); if (th2 && th2.length > cap.thinking.length) cap.thinking = th2;
-      var an2 = K.readAnswer(); if (an2 && an2.length >= cap.answer.length) cap.answer = an2;
+      var th2 = K.readThinking(); if (th2) cap.thinking = th2;
+      var an2 = K.readAnswer(); if (an2) cap.answer = an2;
     } catch (e) {}
     return {
       via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r,
       afterSid: K.sid(), afterTitle: document.title,
       rateLimited: K.looksRateLimited(r, cap.answer),
+      answerChanged: !!cap.answer && cap.answer !== preAnswer,
+      thinkingChanged: !!cap.thinking && cap.thinking !== preThinking,
       thinkingLen: cap.thinking.length, thinking: cap.thinking.slice(0, 40000),
       answerLen: cap.answer.length, answer: cap.answer.slice(0, 40000)
     };
