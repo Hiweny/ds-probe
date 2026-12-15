@@ -1,18 +1,11 @@
 {
   "app": "ds-probe",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "tasks": [
-    { "id": "env",            "title": "环境探测",               "desc": "视口 / URL / sessionId / 输入框 / 新建按钮候选(v2) / 被排除项 / 侧栏与顶部控件", "default": false },
-    { "id": "send_one",       "title": "发送一条短消息",         "desc": "发送「你好，请只回复 ok」，记录 completion 请求体关键字段、回复与 sid", "default": false },
-    { "id": "history_raw",    "title": "读取历史接口原始结构",   "desc": "GET/POST 多种写法请求 history_messages，看结构、错误码与 accumulated_token_usage", "default": false },
-    { "id": "session_list",   "title": "读取会话列表接口结构",   "desc": "请求 chat_session/fetch_page，看结构、最近会话标题（找「新对话」旧会话）", "default": false },
-    { "id": "send_again",     "title": "再发一条（同会话续聊）", "desc": "同会话再发一条，看 completion 请求体是否带当前 sid、历史 token 是否增长", "default": false },
-    { "id": "new_chat",       "title": "新建对话（v2 算法实测）", "desc": "用 v2 候选规则新建对话并校验真的落到无 sid 的新对话页；失败记录每一步落地 sid", "default": false },
-    { "id": "sidebar_dom",    "title": "侧栏 / 会话列表 DOM",    "desc": "尝试打开侧栏，对比「开启新对话」可见性，记录会话行结构", "default": false },
-    { "id": "resume_session", "title": "切回旧会话并续聊",       "desc": "从侧栏点回第一条会话，校验 sid 变化；发消息看 chat_session_id 是否就是该 sid", "default": false },
-    { "id": "search_syntax_verify", "title": "验证官网联网检索语法", "desc": "新建对话+开启思考/联网：把联网能力细节发给 DeepSeek 逐项验证 site/filetype/intitle/inurl/引号/排除词/after/OR；再追问 open/find 行号定位", "default": true },
-    { "id": "aichat_prompt_syntax", "title": "模拟 AIChat 提示词+联网描述", "desc": "喂入 AIChat 人格/能力/排版/回复格式 + 拟定的联网能力描述，完成 3 个检索任务并汇报所用查询语法；再追问 PDF 细节", "default": true },
-    { "id": "meme_skill_test", "title": "初代 Skill：aigengtu 表情包找图", "desc": "给 DeepSeek 表情包找图 skill（site 搜索→条目页→打开→图片直链+描述），依次找「委屈」「摸鱼」两张表情包", "default": true },
-    { "id": "extra_skills_test", "title": "附加 Skill：GitHub 核查 + 官方 PDF", "desc": "site/inurl/open 核对 GitHub README 的 671B 与出处；site:gov.cn+filetype:pdf+引号 找官方文件 PDF 并摘录依据", "default": true }
+    { "id": "net_verify_round2", "title": "联网语法补测（open/find/行号/OR/日期）", "desc": "验证 open 行号/loc/num_lines、find 行号上下文、括号 OR、before:、site+filetype、引号+排除词；两轮间隔 25s", "default": true },
+    { "id": "meme_skill_round2", "title": "Skill 复测：aigengtu 表情包找图", "desc": "表情包找图 skill 依次找「委屈」「摸鱼」，两轮间隔 25s", "default": true },
+    { "id": "image_api_skills", "title": "Skill 探索：图片 JSON 接口（栗次元 / LoliAPI）", "desc": "读取 t.alcy.cc/json 与 loliapi ?type=json，给出图片直链并渲染", "default": true },
+    { "id": "github_proxy_skill", "title": "Skill 探索：GitHub 搜索 + gh.geekertao.top 代理", "desc": "site/inurl 定位仓库 + 代理 raw README 读取并摘录", "default": true },
+    { "id": "mathjs_skill", "title": "Skill 探索：MathJS URL 计算服务", "desc": "实际访问 api.mathjs.org/v4/?expr=... 计算两个表达式", "default": true }
   ]
 }

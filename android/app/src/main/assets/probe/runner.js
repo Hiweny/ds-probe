@@ -1,7 +1,7 @@
 /*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.3.0', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.4.0', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -493,18 +493,39 @@
     }
     return best;
   };
-  /** 抓取当前页面最后一条助手正文 */
+  function _inThinkBox(el) {
+    try {
+      var p = el;
+      for (var d = 0; d < 8 && p && p !== document.body; d++, p = p.parentElement) {
+        var c = p.className;
+        var cls = (c && c.baseVal !== undefined) ? c.baseVal : String(c || '');
+        if (/ds-think|think-content|thinking|reasoning|_74c0879/i.test(cls)) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  /** 抓取当前页面最后一条助手正文（排除思考块里的 markdown） */
   K.readAnswer = function () {
     var els = [];
     try { els = document.querySelectorAll('.ds-markdown, .ds-assistant-message-main-content'); } catch (e) {}
     var last = '';
     for (var i = 0; i < els.length; i++) {
       try {
+        if (_inThinkBox(els[i])) continue;
         var t = (els[i].innerText || els[i].textContent || '').trim();
         if (t && t.length >= 2) last = t;
       } catch (e) {}
     }
     return last;
+  };
+  /** 最近回复是否像被限流/截断（短响应、无结束标记，或页面报频繁） */
+  K.looksRateLimited = function (r, ansText) {
+    try {
+      var txt = String(ansText || '');
+      if (/请求过于频繁|操作过于频繁|发送过于频繁|使用人数过多|请稍后再试|服务器繁忙|too many requests|rate limit/i.test(txt)) return true;
+      if (r && r.bytes > 0 && r.bytes < 2500 && !r.hasDone && !r.hasComplete) return true;
+    } catch (e) {}
+    return false;
   };
 
   K.sendText = async function (text) {
@@ -545,6 +566,7 @@
     return {
       via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r,
       afterSid: K.sid(), afterTitle: document.title,
+      rateLimited: K.looksRateLimited(r, cap.answer),
       thinkingLen: cap.thinking.length, thinking: cap.thinking.slice(0, 40000),
       answerLen: cap.answer.length, answer: cap.answer.slice(0, 40000)
     };

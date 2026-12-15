@@ -68,3 +68,21 @@
 - `history_raw` / `session_list`：先读页面 localStorage 的 token（不打印 token 值），带 `Authorization: Bearer <token>` 重试；
   输出 `localStorageKeys`（仅 key 名 + 值长度）便于确认 token 存哪里。
 - `toggleSidebar` 选按钮时要求 `rect.x >= 0`（之前会选到抽屉里 x=-198 的离屏按钮）。
+
+## 2026-12-16 · v1.3.0 联网语法探测（ts 1797356024126，桌面 UA / Windows WebView 环境）
+
+- DeepSeek 网页模式开关：`div.ds-toggle-button`，文案「深度思考」「智能搜索」，用 `aria-pressed` 表示开关状态（默认均开）。
+- 检索语法实测（DeepSeek 自己逐项发起并汇报）：
+  - `site:` ✓ 高质量（`site:github.com deepseek-ai DeepSeek-V3` 命中官方仓库）；
+  - `filetype:` ✓ 但来源不限官方（`filetype:pdf DeepSeek V3 technical report` 返回 Zenodo/高校等多份 PDF，官方 PDF 需配合 `site:`/文件名）；
+  - `intitle:` △ 不严格（返回 api.github.com JSON、HuggingFace 等）；
+  - `inurl:` ✓ 高质量（`inurl:api-docs deepseek` 命中 api-docs.deepseek.com）；
+  - `"精确短语"` ✓（`"DeepSeek-V3" "671B"`）；
+  - `-排除词` ✓ 生效但易过度过滤（`-issues` 令结果只剩 1 条）；
+  - `after:` ✓ 日期过滤正确，但不缩窄语义/体裁；
+  - `site:aigengtu.com 委屈 表情包` ✓ 命中条目页。
+- 循环行为：意图驱动、并行发起查询、按摘要打开页面、页内 find（DeepSeek 声称 README 里 find `671B` 命中多处），信息够即停。
+- AIChat 提示词模拟：DeepSeek 能按拟定的联网能力描述主动使用 `site:/inurl:/filetype:/"精确短语"/-排除词` 并给出查询小结。
+- aigengtu 表情包流程：能搜到条目页并输出 `https://img.aigengtu.com/meme/3566.jpg` + 大肥鱼说/画面细节。
+- 限流：同一会话两轮间隔约 5s 时，第二轮 XHR 1.9s 返回 281 字节（无 [DONE]/generate-complete），页面不渲染新回复；
+  后续任务两轮间隔改为 25s。v1.4.0 runner 已加 `looksRateLimited` 标记，readAnswer 排除思考块内 `.ds-markdown`。

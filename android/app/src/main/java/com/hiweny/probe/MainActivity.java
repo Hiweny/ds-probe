@@ -21,7 +21,9 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -55,6 +57,7 @@ public class MainActivity extends Activity {
     private static final int REQ_EXPORT = 1001;
 
     private FrameLayout root;
+    private TextView consoleBtn;
     private WebView dsWeb;
     private WebView uiWeb;
     private boolean showingDs = false;
@@ -75,6 +78,39 @@ public class MainActivity extends Activity {
         setContentView(root);
         createDsWeb();
         createUiWeb();
+        createConsoleButton();
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1003);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    /** 在 DeepSeek 页面上方悬浮一个「控制台」按钮，一键回到前面的控制台。 */
+    private void createConsoleButton() {
+        consoleBtn = new TextView(this);
+        consoleBtn.setText("⌂ 控制台");
+        consoleBtn.setTextSize(12f);
+        consoleBtn.setTextColor(0xFFFFFFFF);
+        consoleBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xCC111827);
+        g.setCornerRadius(dp(18));
+        g.setStroke(dp(1), 0x66FFFFFF);
+        consoleBtn.setBackground(g);
+        if (Build.VERSION.SDK_INT >= 21) consoleBtn.setElevation(dp(6));
+        consoleBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setDsView(false); }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+        lp.setMargins(0, dp(44), dp(10), 0);
+        consoleBtn.setVisibility(View.GONE);
+        root.addView(consoleBtn, lp);
     }
 
     @Override
@@ -86,6 +122,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         try { CookieManager.getInstance().flush(); } catch (Throwable ignored) {}
+        try { ProbeService.stop(this); } catch (Throwable ignored) {}
         if (dsWeb != null) { try { dsWeb.destroy(); } catch (Throwable ignored) {} }
         if (uiWeb != null) { try { uiWeb.destroy(); } catch (Throwable ignored) {} }
         super.onDestroy();
@@ -94,7 +131,6 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (showingDs) {
-            if (dsWeb != null && dsWeb.canGoBack()) { dsWeb.goBack(); return; }
             setDsView(false);
             return;
         }
@@ -242,6 +278,10 @@ public class MainActivity extends Activity {
     private void setDsView(boolean toDs) {
         showingDs = toDs;
         if (uiWeb != null) uiWeb.setVisibility(toDs ? View.INVISIBLE : View.VISIBLE);
+        if (consoleBtn != null) {
+            consoleBtn.setVisibility(toDs ? View.VISIBLE : View.GONE);
+            if (toDs) try { consoleBtn.bringToFront(); } catch (Throwable ignored) {}
+        }
         if (toDs) pushState();
         notifyUi("view", toDs ? "ds" : "ui");
     }
@@ -273,8 +313,10 @@ public class MainActivity extends Activity {
                             running = false;
                             lastResultJson = o.optString("resultJson", "");
                             setDsView(false);
+                            try { ProbeService.finish(MainActivity.this); } catch (Throwable ignored) {}
                         } else if ("run-start".equals(type)) {
                             running = true;
+                            try { ProbeService.start(MainActivity.this); } catch (Throwable ignored) {}
                         } else if ("state".equals(type)) {
                             dsStateJson = o.optString("stateJson", "{}");
                         }

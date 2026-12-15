@@ -52,3 +52,10 @@ GitHub Actions（`.github/workflows/android.yml`）：
 1. 安装 APK → 点「打开 DeepSeek 页面」→ 手势登录（登录态保存在 WebView，后续覆盖安装不丢）
 2. 回到 Probe Kit → 勾选任务 → 「一键运行所选任务」→ 等自动跑完
 3. 结果面板「导出文件」保存 JSON，发回给开发者
+
+## v1.4.0 更新（2026-12-16）
+
+- DeepSeek 页面右上角悬浮「⌂ 控制台」按钮，一键回控制台；网页页按系统返回键也直接回控制台。
+- 长任务后台保活：运行任务时启动前台服务（常驻通知 + 短时 WakeLock），结束后发「任务已完成」通知并自动切回控制台。
+- runner 修复：`readAnswer` 排除思考块、增加 `rateLimited` 限流/截断标记；多轮任务间隔 25s。
+- 新任务覆盖旧任务；维护/实验注意项见 `docs/NOTES.md`，发现见 `docs/FINDINGS.md`。
