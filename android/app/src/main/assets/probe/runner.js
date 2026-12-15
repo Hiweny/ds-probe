@@ -1,7 +1,7 @@
 /*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.2.0', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.3.0', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -431,11 +431,94 @@
     });
   };
 
+  /* ---------- 思考/搜索开关 & 回复/思考文本抓取（v1.3） ---------- */
+  K.modeInfo = function () {
+    var out = [];
+    var els = [];
+    try { els = document.querySelectorAll('div.ds-toggle-button, [class*="toggle-button"], button[aria-pressed], [role="button"][aria-pressed]'); } catch (e) {}
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var t = K.textOf(el);
+      if (!t || t.length > 30) continue;
+      var r = K.rectOf(el);
+      if (!(r.w > 0 && r.h > 0)) continue;
+      var cls = '';
+      try { cls = String(el.className || ''); } catch (e) {}
+      var pressed = el.getAttribute('aria-pressed') === 'true'
+        || /(^|[-_ ])(active|on|selected|checked)([-_ ]|$)/i.test(cls);
+      var kind = '';
+      if (/深度思考|R1|思考|Think/i.test(t) && !/搜索/.test(t)) kind = 'think';
+      else if (/智能搜索|联网搜索|联网|搜索|Search/i.test(t)) kind = 'search';
+      out.push({ el: el, text: t, kind: kind, pressed: pressed });
+    }
+    return out;
+  };
+  K.modeInfoSimple = function (list) {
+    return (list || K.modeInfo()).map(function (x) { return { text: x.text, kind: x.kind, pressed: x.pressed }; });
+  };
+  K.ensureModes = async function (wantThink, wantSearch) {
+    var before = K.modeInfo();
+    var acted = [];
+    for (var i = 0; i < before.length; i++) {
+      var b = before[i];
+      var want = (b.kind === 'think' && wantThink !== false) || (b.kind === 'search' && wantSearch !== false);
+      if (!want) continue;
+      if (!b.pressed) {
+        try { b.el.click(); } catch (e) {}
+        acted.push({ kind: b.kind, text: b.text, clicked: true });
+        await K.sleep(240);
+      } else {
+        acted.push({ kind: b.kind, text: b.text, clicked: false, already: true });
+      }
+    }
+    await K.sleep(280);
+    return { before: K.modeInfoSimple(before), acted: acted, after: K.modeInfoSimple() };
+  };
+  /** 抓取当前页面里可见的思考过程文本（取最长的一段） */
+  K.readThinking = function () {
+    var sels = ['.ds-think-content', '[class*="think-content"]', '[class*="ds-think"]', '[class*="thinking"]', '[class*="reasoning"]', '._74c0879'];
+    var best = '';
+    for (var si = 0; si < sels.length; si++) {
+      var els = [];
+      try { els = document.querySelectorAll(sels[si]); } catch (e) { continue; }
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        try {
+          var rr = el.getBoundingClientRect();
+          if (rr && rr.width === 0 && rr.height === 0) continue;
+          var t = (el.innerText || el.textContent || '').trim();
+          if (t.length > best.length) best = t;
+        } catch (e) {}
+      }
+    }
+    return best;
+  };
+  /** 抓取当前页面最后一条助手正文 */
+  K.readAnswer = function () {
+    var els = [];
+    try { els = document.querySelectorAll('.ds-markdown, .ds-assistant-message-main-content'); } catch (e) {}
+    var last = '';
+    for (var i = 0; i < els.length; i++) {
+      try {
+        var t = (els[i].innerText || els[i].textContent || '').trim();
+        if (t && t.length >= 2) last = t;
+      } catch (e) {}
+    }
+    return last;
+  };
+
   K.sendText = async function (text) {
     var input = K.findInput();
     if (!input) return { error: 'NO_INPUT' };
     K.resetReply();
     var t0 = Date.now();
+    var cap = { thinking: '', answer: '' };
+    var capTimer = setInterval(function () {
+      try {
+        var th = K.readThinking(); if (th && th.length > cap.thinking.length) cap.thinking = th;
+        var an = K.readAnswer(); if (an && an.length >= cap.answer.length) cap.answer = an;
+      } catch (e) {}
+    }, 350);
     K.nativeFill(input, text);
     await K.sleep(140);
     var btn = K.findSendButton(input);
@@ -452,9 +535,19 @@
       } catch (e) {}
     }
     var sent = await K.waitFor(function () { return K.lastReply(); }, 8000, 100);
-    var r = await K.waitReply(150000);
-    await K.sleep(500);
-    return { via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r, afterSid: K.sid(), afterTitle: document.title };
+    var r = await K.waitReply(240000);
+    await K.sleep(900);
+    try { clearInterval(capTimer); } catch (e) {}
+    try {
+      var th2 = K.readThinking(); if (th2 && th2.length > cap.thinking.length) cap.thinking = th2;
+      var an2 = K.readAnswer(); if (an2 && an2.length >= cap.answer.length) cap.answer = an2;
+    } catch (e) {}
+    return {
+      via: via, btn: btnInfo, sentSeen: !!sent, elapsedMs: Date.now() - t0, reply: r,
+      afterSid: K.sid(), afterTitle: document.title,
+      thinkingLen: cap.thinking.length, thinking: cap.thinking.slice(0, 40000),
+      answerLen: cap.answer.length, answer: cap.answer.slice(0, 40000)
+    };
   };
 
   /* ---------- 页面内同源请求 ---------- */
