@@ -63,3 +63,12 @@ GitHub Actions（`.github/workflows/android.yml`）：
 ## v1.4.1 修补（2026-12-16）
 
 - runner 抓取改为覆盖式取最新（修复多轮短回复被首轮长回复顶掉的问题），`readThinking` 取最靠下的最新思考块，结果新增 `answerChanged/thinkingChanged`。
+
+## v1.4.2（2026-12-16）
+
+第 3 轮探测任务（覆盖旧任务）：
+- `view_source_test`：普通 open 与 `view_source: true` 在 GitHub blob / 仓库首页 / JSON 接口上的对比；
+- `image_search_test`：内置一张测试图，经 file-input/paste/drop 附件后测试图片理解与以图搜图；
+- `pdf_deep_test`：arXiv PDF 的分页标记、PDF 内 find、loc/num_lines；
+- `json_deep_test`：栗次元 / LoliAPI JSON 的 find 与按行读取；
+- `skill_multi_turn`：修复抓取后的表情包找图多轮复测（间隔 25s）。

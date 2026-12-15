@@ -1,7 +1,7 @@
 /*! Probe Kit runner (injected into target page) · v1.1.0 */
 (function () {
   if (window.ProbeKit && window.ProbeKit.__probe) return;
-  var K = { __probe: true, version: '1.4.1', tasks: [], memo: {}, running: false };
+  var K = { __probe: true, version: '1.4.2', tasks: [], memo: {}, running: false };
   window.ProbeKit = K;
 
   function log(s) { try { console.log('[PROBE] ' + s); } catch (e) {} }
@@ -529,6 +529,68 @@
       if (r && r.bytes > 0 && r.bytes < 2500 && !r.hasDone && !r.hasComplete) return true;
     } catch (e) {}
     return false;
+  };
+
+  /** 把 dataURL 图片作为附件塞进输入框（input[type=file] change / paste / drop 三种方式兜底） */
+  K.attachImage = async function (dataUrl, name) {
+    function toFile(d, n) {
+      var parts = String(d).split(','), mime = ((parts[0] || '').match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      var bin = atob(parts[1] || ''), len = bin.length, arr = new Uint8Array(len);
+      for (var i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+      return new File([arr], n || 'image.jpg', { type: mime });
+    }
+    var info = { method: '', fileInputs: [], previewsBefore: 0, previewsAfter: 0, err: '' };
+    try {
+      var file = toFile(dataUrl, name);
+      var ins = document.querySelectorAll('input[type=file]');
+      var pick = null;
+      for (var i = 0; i < ins.length; i++) {
+        var acc = (ins[i].getAttribute('accept') || '').toLowerCase();
+        info.fileInputs.push({ accept: acc, cls: String(ins[i].className || '').slice(0, 80), hidden: ins[i].offsetParent === null });
+        if (!pick && (acc.indexOf('image') >= 0 || acc === '')) pick = ins[i];
+      }
+      if (!pick && ins.length) pick = ins[0];
+      function prevCount() {
+        try { return document.querySelectorAll('img[src^="blob:"], [class*="upload"] img, [class*="attach"] img, [class*="preview"] img').length; } catch (e) { return 0; }
+      }
+      info.previewsBefore = prevCount();
+      var dt = new DataTransfer();
+      dt.items.add(file);
+      if (pick) {
+        try {
+          pick.files = dt.files;
+          pick.dispatchEvent(new Event('input', { bubbles: true }));
+          pick.dispatchEvent(new Event('change', { bubbles: true }));
+          info.method = 'input-change';
+        } catch (e) { info.err += String(e && e.message || e) + ';'; }
+      }
+      if (!info.method) {
+        var input = K.findInput();
+        if (input) {
+          try {
+            input.focus();
+            var ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+            input.dispatchEvent(ev);
+            if (ev.defaultPrevented) info.method = 'paste';
+            else { info.err += 'paste-not-accepted;'; }
+          } catch (e) { info.err += String(e && e.message || e) + ';'; }
+        }
+      }
+      if (!info.method) {
+        var target = pick || K.findInput();
+        if (target) {
+          try {
+            var dev = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+            target.dispatchEvent(dev);
+            info.method = 'drop';
+          } catch (e) { info.err += String(e && e.message || e) + ';'; }
+        }
+      }
+      await K.sleep(4500);
+      info.previewsAfter = prevCount();
+      try { info.inputStillThere = K.findInput() ? K.textOf(K.findInput()).slice(0, 60) : ''; } catch (e) {}
+    } catch (e) { info.err += String(e && e.message || e); }
+    return info;
   };
 
   K.sendText = async function (text) {
